@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>JWT API Tester</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e);
+            min-height: 100vh;
+            padding: 2rem;
+            color: white;
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 2rem;
+            font-size: 2rem;
+            color: #00d4ff;
+        }
+        .container {
+            max-width: 800px;
+            margin: auto;
+        }
+        .card {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .card h2 {
+            color: #00d4ff;
+            margin-bottom: 1rem;
+            font-size: 1.1rem;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            margin: 6px 0 12px;
+            border-radius: 6px;
+            border: 1px solid rgba(255,255,255,0.2);
+            background: rgba(255,255,255,0.1);
+            color: white;
+            font-size: 1rem;
+        }
+        input::placeholder { color: rgba(255,255,255,0.4); }
+        button {
+            padding: 10px 24px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: bold;
+            transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.85; }
+        .btn-login  { background: #00d4ff; color: #1a1a2e; }
+        .btn-user   { background: #28a745; color: white; }
+        .btn-admin  { background: #dc3545; color: white; }
+        .btn-logout { background: #6c757d; color: white; }
+        .response {
+            margin-top: 1rem;
+            padding: 1rem;
+            background: rgba(0,0,0,0.3);
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: .9rem;
+            white-space: pre-wrap;
+            word-break: break-all;
+            min-height: 50px;
+            color: #00ff88;
+        }
+        .token-box {
+            background: rgba(0,212,255,0.1);
+            border: 1px solid #00d4ff;
+            border-radius: 6px;
+            padding: 10px;
+            margin: 10px 0;
+            font-family: monospace;
+            font-size: .8rem;
+            word-break: break-all;
+            color: #00d4ff;
+            display: none;
+        }
+        .status {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 10px;
+            font-size: .8rem;
+            margin-left: 8px;
+        }
+        .status.ok  { background: #28a745; }
+        .status.err { background: #dc3545; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <h1>🔐 JWT API Tester</h1>
+
+    <!-- Login -->
+    <div class="card">
+        <h2>1️⃣ Authentification — POST /api/auth/login</h2>
+        <input type="text"     id="username" placeholder="Username" value="admin"/>
+        <input type="password" id="password" placeholder="Password" value="1234"/>
+        <button class="btn-login" onclick="login()">🔑 Se connecter</button>
+        <div class="token-box" id="tokenBox"></div>
+        <div class="response" id="loginResponse">En attente...</div>
+    </div>
+
+    <!-- Tests protégés -->
+    <div class="card">
+        <h2>2️⃣ Endpoints protégés</h2>
+        <div class="grid">
+            <button class="btn-user"  onclick="testEndpoint('/api/user/profile',  'userResponse')">
+                👤 GET /api/user/profile
+            </button>
+            <button class="btn-admin" onclick="testEndpoint('/api/admin/dashboard','adminResponse')">
+                🛡️ GET /api/admin/dashboard
+            </button>
+        </div>
+        <div class="response" id="userResponse"  style="margin-top:1rem">En attente...</div>
+        <div class="response" id="adminResponse" style="margin-top:1rem">En attente...</div>
+    </div>
+
+    <!-- Test sans token -->
+    <div class="card">
+        <h2>3️⃣ Accès sans token (doit être refusé)</h2>
+        <button class="btn-logout" onclick="testWithoutToken()">
+            🚫 GET /api/user/profile sans token
+        </button>
+        <div class="response" id="noTokenResponse" style="margin-top:1rem">En attente...</div>
+    </div>
+
+</div>
+
+<script>
+    let jwtToken = null;
+
+    async function login() {
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        const responseDiv = document.getElementById('loginResponse');
+        const tokenBox    = document.getElementById('tokenBox');
+
+        try {
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+
+            const data = await res.json();
+
+            if (data.token) {
+                jwtToken = data.token;
+                tokenBox.style.display = 'block';
+                tokenBox.textContent = '🎟️ Token : ' + jwtToken;
+                responseDiv.textContent = JSON.stringify(data, null, 2);
+                responseDiv.style.color = '#00ff88';
+            } else {
+                responseDiv.textContent = '❌ Erreur : ' + JSON.stringify(data);
+                responseDiv.style.color = '#ff4444';
+            }
+        } catch (e) {
+            responseDiv.textContent = '❌ Erreur réseau : ' + e.message;
+            responseDiv.style.color = '#ff4444';
+        }
+    }
+
+    async function testEndpoint(url, divId) {
+        const responseDiv = document.getElementById(divId);
+
+        if (!jwtToken) {
+            responseDiv.textContent = '⚠️ Connecte-toi d\'abord pour obtenir un token !';
+            responseDiv.style.color = '#ffc107';
+            return;
+        }
+
+        try {
+            const res = await fetch(url, {
+                headers: { 'Authorization': 'Bearer ' + jwtToken }
+            });
+
+            const data = await res.json();
+            responseDiv.textContent = (res.ok ? '✅ ' : '❌ ') + JSON.stringify(data, null, 2);
+            responseDiv.style.color = res.ok ? '#00ff88' : '#ff4444';
+        } catch (e) {
+            responseDiv.textContent = '❌ Erreur : ' + e.message;
+            responseDiv.style.color = '#ff4444';
+        }
+    }
+
+    async function testWithoutToken() {
+        const responseDiv = document.getElementById('noTokenResponse');
+        try {
+            const res = await fetch('/api/user/profile');
+            responseDiv.textContent = 'Status : ' + res.status + ' ' + res.statusText
+                + '\n' + (res.status === 401 || res.status === 403
+                    ? '✅ Accès refusé — Sécurité JWT fonctionne !'
+                    : '⚠️ Réponse inattendue');
+            responseDiv.style.color = '#ffc107';
+        } catch (e) {
+            responseDiv.textContent = '❌ ' + e.message;
+            responseDiv.style.color = '#ff4444';
+        }
+    }
+</script>
+</body>
+</html>
